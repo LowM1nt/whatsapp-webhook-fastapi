@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Ambiente e segredos (nunca commitar)
+.env
+*.pem
+*.key
+
+# SO / editores
+.DS_Store
+.idea/
+.vscode/
