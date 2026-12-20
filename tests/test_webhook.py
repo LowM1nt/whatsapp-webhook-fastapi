@@ -129,3 +129,34 @@ def test_post_invalid_json():
         "/webhook", content=body, headers={"X-Hub-Signature-256": _sign(body)}
     )
     assert response.status_code == 400
+
+
+def _post_signed(payload) -> object:
+    import json
+
+    body = json.dumps(payload).encode()
+    return client.post(
+        "/webhook", content=body, headers={"X-Hub-Signature-256": _sign(body)}
+    )
+
+
+def test_post_payload_not_a_dict():
+    """JSON válido mas não-objeto não pode virar 500 (a Meta reenviaria)."""
+    response = _post_signed(["entry"])
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_post_malformed_nested_structure():
+    response = _post_signed(
+        {
+            "entry": [
+                "nao-e-dict",
+                {"changes": "nao-e-lista"},
+                {"changes": [{"value": {"messages": [{"type": "text", "from": "5517999999999", "text": "oi"}]}}]},
+                {"changes": [{"value": {"messages": [{"type": "text", "text": {"body": "sem remetente"}}]}}]},
+            ]
+        }
+    )
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
