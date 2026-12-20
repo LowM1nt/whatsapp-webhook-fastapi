@@ -105,7 +105,11 @@ def _handle_text_message(message: dict[str, Any]) -> tuple[str, str] | None:
         logger.info("Mensagem não-texto ignorada (tipo: %s).", message.get("type"))
         return None
     sender = message.get("from", "")
-    text = message.get("text", {}).get("body", "")
+    text_obj = message.get("text", {})
+    text = text_obj.get("body", "") if isinstance(text_obj, dict) else ""
+    if not isinstance(sender, str) or not sender or not isinstance(text, str) or not text:
+        logger.info("Mensagem de texto incompleta ignorada.")
+        return None
     logger.info("Mensagem de %s: %s", sender, text)
     return sender, text
 
@@ -130,10 +134,21 @@ async def receive_webhook(request: Request) -> Response:
     except json.JSONDecodeError:
         return JSONResponse({"error": "invalid json"}, status_code=400)
 
-    for entry in payload.get("entry", []):
-        for change in entry.get("changes", []):
+    # JSON válido com estrutura inesperada não deve virar 500: a Meta
+    # reenviaria o evento. Trechos malformados são só ignorados.
+    entries = payload.get("entry", []) if isinstance(payload, dict) else []
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        changes = entry.get("changes", [])
+        for change in changes if isinstance(changes, list) else []:
+            if not isinstance(change, dict):
+                continue
             value = change.get("value", {})
-            for message in value.get("messages", []):
+            messages = value.get("messages", []) if isinstance(value, dict) else []
+            for message in messages if isinstance(messages, list) else []:
+                if not isinstance(message, dict):
+                    continue
                 handled = _handle_text_message(message)
                 if handled:
                     sender, text = handled
