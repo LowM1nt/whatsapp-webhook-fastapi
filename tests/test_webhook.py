@@ -15,6 +15,7 @@ os.environ["APP_SECRET"] = "segredo-de-teste"
 os.environ["WHATSAPP_TOKEN"] = ""  # sem token: nenhuma chamada real é feita
 os.environ["PHONE_NUMBER_ID"] = ""
 
+from app import main as main_module  # noqa: E402
 from app.main import app  # noqa: E402
 
 client = TestClient(app)
@@ -160,3 +161,29 @@ def test_post_malformed_nested_structure():
     )
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_reply_network_error_does_not_raise(monkeypatch):
+    """Falha de rede na Graph API é só log: o webhook segue devolvendo 200."""
+    import asyncio
+
+    import httpx
+
+    class FailingClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, *args, **kwargs):
+            raise httpx.ConnectError("sem rede")
+
+    monkeypatch.setattr(main_module, "WHATSAPP_TOKEN", "token-de-teste")
+    monkeypatch.setattr(main_module, "PHONE_NUMBER_ID", "123456")
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", FailingClient)
+
+    asyncio.run(main_module._reply("5517999999999", "oi"))

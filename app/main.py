@@ -49,7 +49,12 @@ def verify_webhook(request: Request) -> Response:
     token = params.get("hub.verify_token")
     challenge = params.get("hub.challenge")
 
-    if mode == "subscribe" and token == VERIFY_TOKEN and challenge:
+    if (
+        mode == "subscribe"
+        and token
+        and hmac.compare_digest(token, VERIFY_TOKEN)
+        and challenge
+    ):
         logger.info("Webhook verificado com sucesso.")
         return PlainTextResponse(challenge)
 
@@ -88,8 +93,14 @@ async def _reply(to: str, text: str) -> None:
         "text": {"body": text},
     }
     headers = {"Authorization": f"Bearer {WHATSAPP_TOKEN}"}
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.post(url, json=payload, headers=headers)
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.post(url, json=payload, headers=headers)
+    except httpx.HTTPError as exc:
+        # Falha de rede ao responder não pode virar 500 no webhook:
+        # a Meta reenviaria o evento e a mensagem seria processada de novo.
+        logger.error("Falha de rede ao enviar resposta: %s", exc)
+        return
     if response.status_code >= 400:
         logger.error("Falha ao enviar resposta: %s %s", response.status_code, response.text)
     else:
